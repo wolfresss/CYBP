@@ -1,0 +1,50 @@
+﻿@model IEnumerable<CYBP.Models.CanaryEvent>
+
+@{
+    ViewData["Title"] = "Zdarzenia Canarytoken";
+}
+
+<h2>Zdarzenia Canarytoken</h2>
+
+<p>
+    Historia wykrytych zdarzeń bezpieczeństwa.
+</p>
+
+@if (!Model.Any())
+{
+    <div class="alert alert-info">
+        Nie zarejestrowano jeszcze żadnych zdarzeń.
+    </div>
+}
+else
+{
+    <table class="table table-bordered table-striped">
+        <thead>
+            <tr>
+                <th>Data UTC</th>
+                <th>Typ zdarzenia</th>
+                <th>Opis</th>
+                <th>Adres IP</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var item in Model)
+            {
+                <tr>
+                    <td>
+                        @item.TriggeredAtUtc.ToString("yyyy-MM-dd HH:mm:ss")
+                    </td>
+                    <td>@item.TokenType</td>
+                    <td>@item.Description</td>
+                    <td>@(item.SourceIp ?? "Brak danych")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<a asp-controller="Admin"
+   asp-action="Index"
+   class="btn btn-secondary">
+    Powrót do panelu
+</a>

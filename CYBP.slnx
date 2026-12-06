@@ -1,3 +1,7 @@
 <Solution>
+  <Project Path="../CYBP.Pytests/CYBP.Pytests.pyproj" Type="888888a0-9f3d-457c-b088-3a5042f75d52" Id="44b2ea88-9f67-4dc2-b60d-0761f469a18d">
+    <Build Project="false" />
+  </Project>
+  <Project Path="../CYBP.Tests/CYBP.Tests.csproj" Id="1f7855da-dc5c-480f-ae2a-a2db4aa68338" />
   <Project Path="CYBP.csproj" />
 </Solution>

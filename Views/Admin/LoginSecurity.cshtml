@@ -1,0 +1,67 @@
+﻿
+@model CYBP.Models.AdminLoginSecurityViewModel
+
+@{
+    ViewData["Title"] = "Ustawienia bezpieczeństwa";
+}
+
+<div class="container mt-4">
+    <h2>Ustawienia bezpieczeństwa logowania</h2>
+    <hr />
+
+    @if (TempData["Message"] is string message)
+    {
+        <div class="alert alert-success">@message</div>
+    }
+
+    <div class="card shadow-sm" style="max-width: 600px;">
+        <div class="card-body">
+            <form asp-action="LoginSecurity" method="post">
+
+                <div asp-validation-summary="ModelOnly"
+                     class="text-danger"></div>
+
+                <div class="mb-3">
+                    <label asp-for="MaxFailedLoginAttempts"
+                           class="form-label"></label>
+
+                    <input asp-for="MaxFailedLoginAttempts"
+                           type="number"
+                           min="1"
+                           max="20"
+                           class="form-control" />
+
+                    <span asp-validation-for="MaxFailedLoginAttempts"
+                          class="text-danger"></span>
+
+                    <div class="form-text">
+                        Dozwolony zakres: od 1 do 20 prób.
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">
+                        Czas blokady konta
+                    </label>
+
+                    <input type="text"
+                           class="form-control"
+                           value="15 minut"
+                           readonly />
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    Zapisz ustawienia
+                </button>
+
+                <a asp-action="Index" class="btn btn-secondary">
+                    Powrót
+                </a>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

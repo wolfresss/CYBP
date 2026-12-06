@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging;
 using CYBP.Data;
-
+using CYBP.Models;
 namespace CYBP.Areas.Identity.Pages.Account;
 
 public class LoginWith2faModel : PageModel

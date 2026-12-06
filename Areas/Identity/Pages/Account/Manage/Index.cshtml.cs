@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using CYBP.Data;
-
+using CYBP.Models;
 namespace CYBP.Areas.Identity.Pages.Account.Manage;
 
 public class IndexModel : PageModel

@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.WebUtilities;
 using CYBP.Data;
-
+using CYBP.Models;
 namespace CYBP.Areas.Identity.Pages.Account;
 
 public class ConfirmEmailModel : PageModel

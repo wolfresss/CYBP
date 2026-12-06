@@ -1,4 +1,4 @@
-﻿
+﻿using CYBP.Data;
 using CYBP.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -13,13 +13,15 @@ public class AdminController : Controller
 {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<IdentityRole> _roleManager;
-
+    private readonly ApplicationDbContext _context;
     public AdminController(
         UserManager<ApplicationUser> userManager,
-        RoleManager<IdentityRole> roleManager)
+        RoleManager<IdentityRole> roleManager,
+        ApplicationDbContext context)
     {
         _userManager = userManager;
         _roleManager = roleManager;
+        _context = context;
     }
 
     private async Task LoadRolesAsync(string? selected = null)
@@ -296,6 +298,58 @@ public class AdminController : Controller
             : string.Join("; ", result.Errors.Select(e => e.Description));
 
         return RedirectToAction(nameof(Index));
+    }
+    [HttpGet]
+    public async Task<IActionResult> LoginSecurity()
+    {
+        var settings = await _context.LoginSecuritySettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == 1);
+
+        if (settings == null)
+            return NotFound("Nie znaleziono ustawień bezpieczeństwa.");
+
+        var model = new AdminLoginSecurityViewModel
+        {
+            MaxFailedLoginAttempts = settings.MaxFailedLoginAttempts
+        };
+
+        return View(model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> LoginSecurity(
+        AdminLoginSecurityViewModel model)
+    {
+        if (!ModelState.IsValid)
+            return View(model);
+
+        var settings = await _context.LoginSecuritySettings
+            .FirstOrDefaultAsync(s => s.Id == 1);
+
+        if (settings == null)
+            return NotFound("Nie znaleziono ustawień bezpieczeństwa.");
+
+        settings.MaxFailedLoginAttempts =
+            model.MaxFailedLoginAttempts;
+
+        await _context.SaveChangesAsync();
+
+        TempData["Message"] =
+            "Zapisano ustawienia bezpieczeństwa logowania.";
+
+        return RedirectToAction(nameof(LoginSecurity));
+    }
+    [HttpGet]
+    public async Task<IActionResult> CanaryEvents()
+    {
+        var events = await _context.CanaryEvents
+            .AsNoTracking()
+            .OrderByDescending(e => e.TriggeredAtUtc)
+            .ToListAsync();
+
+        return View(events);
     }
 }
 

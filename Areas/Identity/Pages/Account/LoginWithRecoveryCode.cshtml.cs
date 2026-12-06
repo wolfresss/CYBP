@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Logging;
 using CYBP.Data;
-
+using CYBP.Models;
 namespace CYBP.Areas.Identity.Pages.Account;
 
 public class LoginWithRecoveryCodeModel : PageModel
