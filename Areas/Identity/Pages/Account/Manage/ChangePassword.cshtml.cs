@@ -1,4 +1,4 @@
-
+using System.Linq;
 using System;
 using System.ComponentModel.DataAnnotations;
 using System.Net.Http;
@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Configuration;
 using CYBP.Models;
+using CYBP.Services;
 
 namespace CYBP.Areas.Identity.Pages.Account.Manage;
 
@@ -21,19 +22,22 @@ public class ChangePasswordModel : PageModel
     private readonly ILogger<ChangePasswordModel> _logger;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
+    private readonly SecurityLogService _securityLog;
 
     public ChangePasswordModel(
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
         ILogger<ChangePasswordModel> logger,
         IHttpClientFactory httpClientFactory,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        SecurityLogService securityLog)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _logger = logger;
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
+        _securityLog = securityLog;
     }
 
     [BindProperty]
@@ -95,11 +99,21 @@ public class ChangePasswordModel : PageModel
         if (user == null)
             return NotFound();
 
+        string userName = user.UserName ?? user.Email ?? "Unknown";
+        string? ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
+
         // Weryfikacja Cloudflare Turnstile
         bool captchaValid = await VerifyTurnstileAsync(TurnstileToken);
 
         if (!captchaValid)
         {
+            await LogEventAsync(
+                userName,
+                ipAddress,
+                "PasswordChangeCaptchaFailed",
+                "Nieudana weryfikacja Cloudflare Turnstile podczas zmiany hasła.",
+                "Failure");
+
             ModelState.AddModelError(
                 string.Empty,
                 "Potwierdzenie CAPTCHA jest nieprawidłowe lub wygasło. Spróbuj ponownie.");
@@ -119,16 +133,48 @@ public class ChangePasswordModel : PageModel
                 ModelState.AddModelError(string.Empty, error.Description);
             }
 
+            await LogEventAsync(
+                userName,
+                ipAddress,
+                "PasswordChangeFailed",
+                "Nieudana próba zmiany hasła. Przyczyna: " +
+                string.Join("; ", changePasswordResult.Errors.Select(e => e.Code)),
+                "Failure");
+
             return Page();
         }
 
         await _signInManager.RefreshSignInAsync(user);
+
+        await LogEventAsync(
+            userName,
+            ipAddress,
+            "PasswordChange",
+            "Użytkownik pomyślnie zmienił hasło.",
+            "Success");
 
         _logger.LogInformation("User changed their password successfully.");
 
         StatusMessage = "Hasło zostało zmienione.";
 
         return RedirectToPage();
+    }
+
+    private async Task LogEventAsync(
+        string userName,
+        string? ipAddress,
+        string action,
+        string description,
+        string result)
+    {
+        await _securityLog.AddAsync(new SecurityLogEntry
+        {
+            User = userName,
+            IpAddress = ipAddress,
+            Action = action,
+            Description = description,
+            Result = result
+        });
     }
 
     private async Task<bool> VerifyTurnstileAsync(string? token)

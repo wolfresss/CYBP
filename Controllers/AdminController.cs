@@ -1,5 +1,7 @@
-﻿using CYBP.Data;
+﻿
+using CYBP.Data;
 using CYBP.Models;
+using CYBP.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -14,14 +16,35 @@ public class AdminController : Controller
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<IdentityRole> _roleManager;
     private readonly ApplicationDbContext _context;
+    private readonly SecurityLogService _securityLog;
+
     public AdminController(
         UserManager<ApplicationUser> userManager,
         RoleManager<IdentityRole> roleManager,
-        ApplicationDbContext context)
+        ApplicationDbContext context,
+        SecurityLogService securityLog)
     {
         _userManager = userManager;
         _roleManager = roleManager;
         _context = context;
+        _securityLog = securityLog;
+    }
+
+    private async Task LogEventAsync(
+        string action,
+        string description,
+        string result,
+        string? targetUser = null)
+    {
+        await _securityLog.AddAsync(new SecurityLogEntry
+        {
+            User = User.Identity?.Name ?? "Administrator",
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            Action = action,
+            Description = description +
+                (targetUser != null ? $" Konto docelowe: {targetUser}." : ""),
+            Result = result
+        });
     }
 
     private async Task LoadRolesAsync(string? selected = null)
@@ -94,6 +117,13 @@ public class AdminController : Controller
 
         if (!createResult.Succeeded)
         {
+            await LogEventAsync(
+                "AdminCreateUser",
+                "Nie udało się utworzyć konta. Błędy: " +
+                string.Join(", ", createResult.Errors.Select(e => e.Code)),
+                "Failure",
+                model.UserName);
+
             foreach (var error in createResult.Errors)
                 ModelState.AddModelError("", error.Description);
 
@@ -108,12 +138,25 @@ public class AdminController : Controller
         {
             await _userManager.DeleteAsync(user);
 
+            await LogEventAsync(
+                "AdminCreateUser",
+                "Utworzono konto, ale przypisanie roli nie powiodło się. " +
+                string.Join(", ", roleResult.Errors.Select(e => e.Code)),
+                "Failure",
+                model.UserName);
+
             foreach (var error in roleResult.Errors)
                 ModelState.AddModelError("", error.Description);
 
             await LoadRolesAsync(model.Role);
             return View(model);
         }
+
+        await LogEventAsync(
+            "AdminCreateUser",
+            $"Administrator utworzył konto i przypisał rolę {model.Role}.",
+            "Success",
+            model.UserName);
 
         TempData["Message"] = "Utworzono konto użytkownika.";
         return RedirectToAction(nameof(Index));
@@ -156,14 +199,15 @@ public class AdminController : Controller
             return View(model);
         }
 
-        var normalizedName = _userManager.NormalizeName(model.UserName.Trim());
-        var nameOwner = await _userManager.FindByNameAsync(model.UserName.Trim());
+        var nameOwner = await _userManager.FindByNameAsync(
+            model.UserName.Trim());
 
         if (nameOwner is not null && nameOwner.Id != user.Id)
             ModelState.AddModelError(nameof(model.UserName),
                 "Ten login jest już zajęty.");
 
-        var emailOwner = await _userManager.FindByEmailAsync(model.Email.Trim());
+        var emailOwner = await _userManager.FindByEmailAsync(
+            model.Email.Trim());
 
         if (emailOwner is not null && emailOwner.Id != user.Id)
             ModelState.AddModelError(nameof(model.Email),
@@ -177,7 +221,6 @@ public class AdminController : Controller
 
         var oldRoles = await _userManager.GetRolesAsync(user);
 
-        // Nie pozwalamy odebrać roli ostatniemu administratorowi.
         if (oldRoles.Contains("Administrator") &&
             model.Role != "Administrator")
         {
@@ -188,10 +231,15 @@ public class AdminController : Controller
             {
                 ModelState.AddModelError(nameof(model.Role),
                     "Nie można odebrać roli ostatniemu administratorowi.");
+
                 await LoadRolesAsync(model.Role);
                 return View(model);
             }
         }
+
+        string oldUserName = user.UserName ?? "";
+        string oldEmail = user.Email ?? "";
+        string oldRole = oldRoles.FirstOrDefault() ?? "";
 
         user.UserName = model.UserName.Trim();
         user.Email = model.Email.Trim();
@@ -200,6 +248,12 @@ public class AdminController : Controller
 
         if (!updateResult.Succeeded)
         {
+            await LogEventAsync(
+                "AdminEditUser",
+                "Nie udało się zaktualizować danych użytkownika.",
+                "Failure",
+                oldUserName);
+
             foreach (var error in updateResult.Errors)
                 ModelState.AddModelError("", error.Description);
 
@@ -212,7 +266,15 @@ public class AdminController : Controller
 
         if (!removeResult.Succeeded)
         {
-            TempData["Message"] = "Dane zapisano, ale nie udało się zmienić roli.";
+            await LogEventAsync(
+                "AdminEditUser",
+                "Zmieniono dane użytkownika, ale nie udało się usunąć poprzedniej roli.",
+                "Failure",
+                oldUserName);
+
+            TempData["Message"] =
+                "Dane zapisano, ale nie udało się zmienić roli.";
+
             return RedirectToAction(nameof(Index));
         }
 
@@ -220,9 +282,24 @@ public class AdminController : Controller
 
         if (!addResult.Succeeded)
         {
-            TempData["Message"] = "Dane zapisano, ale nie udało się przypisać nowej roli.";
+            await LogEventAsync(
+                "AdminEditUser",
+                "Zmieniono dane, ale nie udało się przypisać nowej roli.",
+                "Failure",
+                oldUserName);
+
+            TempData["Message"] =
+                "Dane zapisano, ale nie udało się przypisać nowej roli.";
+
             return RedirectToAction(nameof(Index));
         }
+
+        await LogEventAsync(
+            "AdminEditUser",
+            $"Zmieniono dane konta. Login: {oldUserName} -> {user.UserName}; " +
+            $"e-mail: {oldEmail} -> {user.Email}; rola: {oldRole} -> {model.Role}.",
+            "Success",
+            user.UserName);
 
         TempData["Message"] = "Zaktualizowano konto użytkownika.";
         return RedirectToAction(nameof(Index));
@@ -237,24 +314,43 @@ public class AdminController : Controller
 
         if (user.Id == _userManager.GetUserId(User))
         {
+            await LogEventAsync(
+                "AdminToggleBlock",
+                "Odrzucono próbę zablokowania własnego konta.",
+                "Failure",
+                user.UserName);
+
             TempData["Message"] = "Nie możesz zablokować własnego konta.";
             return RedirectToAction(nameof(Index));
         }
 
         user.IsActive = !user.IsActive;
 
-        // LockoutEnd blokuje logowanie w mech Identity.
         var lockoutResult = await _userManager.SetLockoutEndDateAsync(
             user,
             user.IsActive ? null : DateTimeOffset.MaxValue);
 
         if (!lockoutResult.Succeeded)
         {
+            await LogEventAsync(
+                "AdminToggleBlock",
+                "Nie udało się zmienić blokady konta.",
+                "Failure",
+                user.UserName);
+
             TempData["Message"] = "Nie udało się zmienić blokady konta.";
             return RedirectToAction(nameof(Index));
         }
 
         await _userManager.UpdateSecurityStampAsync(user);
+
+        await LogEventAsync(
+            "AdminToggleBlock",
+            user.IsActive
+                ? "Administrator odblokował konto."
+                : "Administrator zablokował konto.",
+            "Success",
+            user.UserName);
 
         TempData["Message"] = user.IsActive
             ? "Odblokowano konto."
@@ -270,8 +366,16 @@ public class AdminController : Controller
         var user = await _userManager.FindByIdAsync(id);
         if (user is null) return NotFound();
 
+        string targetUser = user.UserName ?? user.Email ?? id;
+
         if (user.Id == _userManager.GetUserId(User))
         {
+            await LogEventAsync(
+                "AdminDeleteUser",
+                "Odrzucono próbę usunięcia własnego konta.",
+                "Failure",
+                targetUser);
+
             TempData["Message"] = "Nie możesz usunąć własnego konta.";
             return RedirectToAction(nameof(Index));
         }
@@ -285,13 +389,28 @@ public class AdminController : Controller
 
             if (admins.Count <= 1)
             {
+                await LogEventAsync(
+                    "AdminDeleteUser",
+                    "Odrzucono próbę usunięcia ostatniego administratora.",
+                    "Failure",
+                    targetUser);
+
                 TempData["Message"] =
                     "Nie można usunąć ostatniego administratora.";
+
                 return RedirectToAction(nameof(Index));
             }
         }
 
         var result = await _userManager.DeleteAsync(user);
+
+        await LogEventAsync(
+            "AdminDeleteUser",
+            result.Succeeded
+                ? "Administrator usunął konto użytkownika."
+                : "Nie udało się usunąć konta użytkownika.",
+            result.Succeeded ? "Success" : "Failure",
+            targetUser);
 
         TempData["Message"] = result.Succeeded
             ? "Usunięto konto użytkownika."
@@ -299,6 +418,7 @@ public class AdminController : Controller
 
         return RedirectToAction(nameof(Index));
     }
+
     [HttpGet]
     public async Task<IActionResult> LoginSecurity()
     {
@@ -331,16 +451,25 @@ public class AdminController : Controller
         if (settings == null)
             return NotFound("Nie znaleziono ustawień bezpieczeństwa.");
 
+        int oldValue = settings.MaxFailedLoginAttempts;
+
         settings.MaxFailedLoginAttempts =
             model.MaxFailedLoginAttempts;
 
         await _context.SaveChangesAsync();
+
+        await LogEventAsync(
+            "AdminChangeSecuritySettings",
+            $"Zmieniono limit nieudanych logowań: {oldValue} -> " +
+            $"{settings.MaxFailedLoginAttempts}.",
+            "Success");
 
         TempData["Message"] =
             "Zapisano ustawienia bezpieczeństwa logowania.";
 
         return RedirectToAction(nameof(LoginSecurity));
     }
+
     [HttpGet]
     public async Task<IActionResult> CanaryEvents()
     {
@@ -361,4 +490,3 @@ public class AdminUserListItem
     public string Role { get; set; } = "";
     public bool IsActive { get; set; }
 }
-

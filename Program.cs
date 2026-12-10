@@ -12,6 +12,8 @@ var connectionString =
 
 builder.Services.AddScoped<CanaryService>();
 
+// Dziennik zdarzeń bezpieczeństwa
+builder.Services.AddSingleton<SecurityLogService>();
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(connectionString));
 
@@ -49,6 +51,14 @@ builder.Services.ConfigureApplicationCookie(options =>
 builder.Services.AddDataProtection();
 builder.Services.AddScoped<LoginCaptchaService>();
 builder.Services.AddHttpClient();
+builder.Services.AddScoped<EmailAlertService>();
+
+
+
+
+
+
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
